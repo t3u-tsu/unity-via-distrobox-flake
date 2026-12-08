@@ -2,13 +2,7 @@
 # Merge minimizeToTray (ARGV[0]) into Unity Hub's user-settings.json.
 # Runs from home.activation.
 
-# ysh does not bind env vars; fall back when unset or empty.
-try {
-  var xdgCfg = ENV.XDG_CONFIG_HOME
-}
-if failed {
-  var xdgCfg = "$[ENV.HOME]/.config"
-}
+var xdgCfg = get(ENV, 'XDG_CONFIG_HOME', '')
 if (xdgCfg === '') {
   setvar xdgCfg = "$[ENV.HOME]/.config"
 }

@@ -3,34 +3,20 @@
 # forwards unityhub:// deep links to an already-running instance.
 
 const CONTAINER_NAME = 'unity-via-distrobox'
-# ysh does not bind env vars; fall back when unset or empty.
-try {
-  var xdgCfg = ENV.XDG_CONFIG_HOME
+
+func envOr (name, fallback) {
+  var val = get(ENV, name, '')
+  if (val === '') {
+    return (fallback)
+  }
+  return (val)
 }
-if failed {
-  var xdgCfg = "$[ENV.HOME]/.config"
-}
-if (xdgCfg === '') {
-  setvar xdgCfg = "$[ENV.HOME]/.config"
-}
+
+var xdgCfg = envOr('XDG_CONFIG_HOME', "$[ENV.HOME]/.config")
 const INI_FILE = "$xdgCfg/unity-via-distrobox/distrobox.ini"
-try {
-  var xdgState = ENV.XDG_STATE_HOME
-}
-if failed {
-  var xdgState = "$[ENV.HOME]/.local/state"
-}
-if (xdgState === '') {
-  setvar xdgState = "$[ENV.HOME]/.local/state"
-}
+var xdgState = envOr('XDG_STATE_HOME', "$[ENV.HOME]/.local/state")
 # Set by the wrapper from the stopOnExit option.
-try {
-  var stopOnExitEnv = ENV.UNITY_STOP_ON_EXIT
-}
-if failed {
-  var stopOnExitEnv = ''
-}
-const STOP_ON_EXIT = (stopOnExitEnv === 'true')
+const STOP_ON_EXIT = (get(ENV, 'UNITY_STOP_ON_EXIT', '') === 'true')
 const PROVISION_DIR = "$xdgState/unity-via-distrobox"
 const PROVISION_LOG = "$PROVISION_DIR/provision.log"
 const PROVISION_LOCK = "$PROVISION_DIR/provision.lock"
@@ -115,15 +101,7 @@ podman exec -u root $CONTAINER_NAME sh -c '
 ' || true
 
 # Icon=unityhub only exists in the container; mirror it to the host.
-try {
-  var xdgData = ENV.XDG_DATA_HOME
-}
-if failed {
-  var xdgData = "$[ENV.HOME]/.local/share"
-}
-if (xdgData === '') {
-  setvar xdgData = "$[ENV.HOME]/.local/share"
-}
+var xdgData = envOr('XDG_DATA_HOME', "$[ENV.HOME]/.local/share")
 var iconDir = "$xdgData/icons/hicolor/256x256/apps"
 var iconPath = "$iconDir/unityhub.png"
 if test ! -e $iconPath {
@@ -140,12 +118,14 @@ try {
   setvar hubUp = true
 }
 if (not hubUp) {
-  try {
-    flock -n $PROVISION_LOCK -c 'true' >/dev/null 2>&1
-  }
-  if failed {
-    setvar hubUp = true
-    setvar provisioning = true
+  if test -e $PROVISION_LOCK {
+    try {
+      flock -n $PROVISION_LOCK -c 'true' >/dev/null 2>&1
+    }
+    if failed {
+      setvar hubUp = true
+      setvar provisioning = true
+    }
   }
 }
 
@@ -174,7 +154,7 @@ try {
     -u NIX_SSL_CERT_DIR \
     distrobox enter -T $CONTAINER_NAME -- unityhub "$@"
 }
-var hubStatus = _status
+var hubStatus = _error.code
 
 # stopOnExit: stop the container only when this run actually launched Unity
 # Hub (deep links and already-running runs return without starting it).
@@ -184,6 +164,7 @@ if (STOP_ON_EXIT and hubStatus === 0 and not hubUp) {
   }
   if failed {
     # Mark the stop as intentional so the next launch does not rebuild.
+    mkdir -p $PROVISION_DIR
     touch $STOPPED_MARKER
     podman stop $CONTAINER_NAME
   }
