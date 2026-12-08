@@ -20,7 +20,7 @@ inputs.unity-via-distrobox.url = "github:t3u-tsu/unity-via-distrobox-flake";
 ```
 
 ```nix
-# home-manager module: launcher, systemd unit, desktop entry
+# home-manager module: launcher and desktop entry
 { inputs, ... }: {
   imports = [ inputs.unity-via-distrobox.homeModules.unity ];
   my.unity.enable = true;
@@ -36,7 +36,7 @@ After `nixos-rebuild switch`, launching `unityhub` (or the desktop entry) provis
 | Option | Default | Description |
 | --- | --- | --- |
 | `services.unity-via-distrobox.enable` | `false` | (NixOS) Install podman + distrobox and enable rootless podman. |
-| `my.unity.enable` | `false` | (home-manager) Enable the launcher, systemd unit and desktop entry. |
+| `my.unity.enable` | `false` | (home-manager) Enable the launcher and desktop entry. |
 | `my.unity.stopOnExit` | `false` | Stop the Distrobox container when Unity Hub exits. |
 | `my.unity.minimizeToTray` | `false` | Write `minimizeToTray` to Unity Hub settings: `false` quits Unity Hub when its window is closed; `true` keeps it in the tray. |
 
@@ -44,7 +44,7 @@ After `nixos-rebuild switch`, launching `unityhub` (or the desktop entry) provis
 
 - `~/.config/unity-via-distrobox/distrobox.ini` — container spec for `distrobox assemble create`
 - `unityhub` on `PATH` — launcher (auto-provisioning, self-healing); every launch runs in a transient systemd unit
-- `~/.local/share/applications/unityhub.desktop` — desktop entry (forwards `unityhub://` deep links)
+- `unityhub.desktop` (via `xdg.desktopEntries`) — desktop entry (forwards `unityhub://` deep links)
 
 ## Operation
 
