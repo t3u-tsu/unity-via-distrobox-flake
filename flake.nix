@@ -2,9 +2,9 @@
   description = "Unity Hub & Unity Editor on NixOS via Distrobox";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -25,24 +25,32 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          tests = import ./test/eval.nix { inherit nixpkgs home-manager; };
+          tests = import ./test/eval.nix { inherit nixpkgs home-manager system; };
 
-          # Assert generated files and the systemd unit are wired up.
+          # Assert generated files, desktop entry, and activation are wired up.
           # `extra` adds variant-specific assertions; any failure fails the build.
           mkModuleEval =
             name: test: extra:
+            let
+              unityhubPkg = nixpkgs.lib.findFirst (
+                p: p.name == "unityhub"
+              ) (throw "unityhub package not found") test.config.home.packages;
+              desktopPkg = nixpkgs.lib.findFirst (
+                p: p.name == "unityhub.desktop"
+              ) (throw "unityhub.desktop package not found") test.config.home.packages;
+            in
             pkgs.runCommand "unity-module-eval-${name}" { } ''
               set -euo pipefail
-              echo "${
-                builtins.concatStringsSep "\n" (builtins.map (p: p.name) test.config.home.packages)
-              }" > "$out"
-              grep -q '^unityhub$' "$out"
+              test -x "${unityhubPkg}/bin/unityhub"
               test -f "${test.config.xdg.configFile."unity-via-distrobox/distrobox.ini".source}"
-              desktop="${test.config.xdg.dataFile."applications/unityhub.desktop".source}"
+              desktop="${desktopPkg}/share/applications/unityhub.desktop"
               test -f "$desktop"
-              grep -q '^Exec=.*unityhub' "$desktop"
+              grep -q '^Exec=.*unityhub %U$' "$desktop"
               grep -q '^MimeType=.*x-scheme-handler/unityhub' "$desktop"
-              grep -q '^StartupNotify=true' "$desktop"
+              grep -q '^StartupNotify=true$' "$desktop"
+              grep -q '^Icon=unityhub$' "$desktop"
+              grep -q '^Categories=Development' "$desktop"
+              grep -q '^Terminal=false$' "$desktop"
               test -n "${test.config.home.activation.ensureMinimizeToTray.data}"
               ${extra}
               touch "$out"
@@ -50,11 +58,33 @@
         in
         {
           module-eval = mkModuleEval "default" tests.default "";
-          module-eval-stop-on-exit = mkModuleEval "stop-on-exit" tests.stopOnExit "";
+          module-eval-stop-on-exit = mkModuleEval "stop-on-exit" tests.stopOnExit ''
+            unityhub="${
+              nixpkgs.lib.findFirst (
+                p: p.name == "unityhub"
+              ) (throw "unityhub package not found") tests.stopOnExit.config.home.packages
+            }/bin/unityhub"
+            grep -q 'UNITY_STOP_ON_EXIT=true' "$unityhub"
+          '';
           module-eval-minimize-to-tray = mkModuleEval "minimize-to-tray" tests.minimizeToTray ''
             echo "${tests.minimizeToTray.config.home.activation.ensureMinimizeToTray.data}" \
               | grep -q 'ensure-minimize-to-tray.ysh true'
           '';
+          nixos-module-eval =
+            let
+              cfg = tests.nixos.config;
+            in
+            pkgs.runCommand "unity-nixos-module-eval" { } ''
+              set -euo pipefail
+              test "${nixpkgs.lib.boolToString cfg.virtualisation.podman.enable}" = "true"
+              test "${nixpkgs.lib.boolToString cfg.programs.fuse.userAllowOther}" = "true"
+              pkgs_list="${
+                builtins.concatStringsSep "\n" (builtins.map (p: p.pname or p.name) cfg.environment.systemPackages)
+              }"
+              echo "$pkgs_list" | grep -q '^distrobox$'
+              echo "$pkgs_list" | grep -q '^podman$'
+              touch "$out"
+            '';
           ysh-syntax = pkgs.runCommand "unity-ysh-syntax" { } ''
             ${pkgs.oils-for-unix}/bin/ysh -n ${./files/unityhub.ysh}
             ${pkgs.oils-for-unix}/bin/ysh -n ${./files/ensure-minimize-to-tray.ysh}

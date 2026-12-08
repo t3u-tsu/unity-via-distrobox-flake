@@ -5,21 +5,19 @@
   ...
 }:
 
-with lib;
 let
   cfg = config.services.unity-via-distrobox;
 in
 {
-  options.services.unity-via-distrobox.enable = mkEnableOption "Unity development tools via Distrobox (system dependencies)";
+  options.services.unity-via-distrobox.enable = lib.mkEnableOption "Unity development tools via Distrobox (system dependencies)";
 
-  config = mkIf cfg.enable {
-    # nixpkgs 26.05 still uses the virtualisation.podman namespace.
+  config = lib.mkIf cfg.enable {
     virtualisation.podman.enable = true;
     # Rootless podman needs FUSE for container mounts.
     programs.fuse.userAllowOther = true;
-    environment.systemPackages = with pkgs; [
-      distrobox
-      podman
+    environment.systemPackages = [
+      pkgs.distrobox
+      pkgs.podman
     ];
   };
 }
