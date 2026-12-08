@@ -1,4 +1,8 @@
-{ nixpkgs, home-manager }:
+{
+  nixpkgs,
+  home-manager,
+  system ? "x86_64-linux",
+}:
 
 let
   mkConfig =
@@ -7,7 +11,7 @@ let
       minimizeToTray ? false,
     }:
     home-manager.lib.homeManagerConfiguration {
-      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      pkgs = nixpkgs.legacyPackages.${system};
       modules = [
         ../modules/unity.nix
         {
@@ -20,7 +24,7 @@ let
           home = {
             username = "test";
             homeDirectory = "/tmp/unity-test";
-            stateVersion = "26.05";
+            stateVersion = "26.11";
           };
         }
       ];
@@ -30,4 +34,14 @@ in
   default = mkConfig { };
   stopOnExit = mkConfig { stopOnExit = true; };
   minimizeToTray = mkConfig { minimizeToTray = true; };
+  nixos = nixpkgs.lib.nixosSystem {
+    inherit system;
+    modules = [
+      ../modules/nixos.nix
+      {
+        services.unity-via-distrobox.enable = true;
+        system.stateVersion = "26.11";
+      }
+    ];
+  };
 }

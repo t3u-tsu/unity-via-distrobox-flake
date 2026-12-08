@@ -5,7 +5,6 @@
   ...
 }:
 
-with lib;
 let
   cfg = config.my.unity;
   distroboxIni = builtins.readFile ../files/distrobox.ini;
@@ -16,11 +15,12 @@ let
     name: script:
     pkgs.writeShellApplication {
       inherit name;
-      # distrobox/podman/notify-send are called by name; oils is invoked by path.
+      # distrobox/podman/notify-send/pgrep are called by name; oils is invoked by path.
       runtimeInputs = [
         pkgs.distrobox
         pkgs.podman
         pkgs.libnotify
+        pkgs.procps
         pkgs.util-linux
       ];
       text = ''
@@ -41,7 +41,7 @@ let
         # share one systemd-managed path; logs land in journald.
         echo 'Starting Unity Hub...'
         exec ${pkgs.systemd}/bin/systemd-run --user --no-block --collect \
-          --setenv=UNITY_STOP_ON_EXIT=${if cfg.stopOnExit then "true" else "false"} \
+          --setenv=UNITY_STOP_ON_EXIT=${lib.boolToString cfg.stopOnExit} \
           --setenv=PATH="$PATH" \
           ${pkgs.oils-for-unix}/bin/ysh ${script} "$@"
       '';
@@ -51,16 +51,16 @@ let
 in
 {
   options.my.unity = {
-    enable = mkEnableOption "Unity development tools via Distrobox";
+    enable = lib.mkEnableOption "Unity development tools via Distrobox";
 
-    stopOnExit = mkOption {
-      type = types.bool;
+    stopOnExit = lib.mkOption {
+      type = lib.types.bool;
       default = false;
       description = "Stop the Distrobox container when Unity Hub exits.";
     };
 
-    minimizeToTray = mkOption {
-      type = types.bool;
+    minimizeToTray = lib.mkOption {
+      type = lib.types.bool;
       default = false;
       description = ''
         Whether Unity Hub minimizes to the system tray when its window is
@@ -69,29 +69,27 @@ in
     };
   };
 
-  config = mkIf cfg.enable {
+  config = lib.mkIf cfg.enable {
     home.activation.ensureMinimizeToTray = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      ${pkgs.oils-for-unix}/bin/ysh ${minimizeToTray} ${boolToString cfg.minimizeToTray}
+      ${pkgs.oils-for-unix}/bin/ysh ${minimizeToTray} ${lib.boolToString cfg.minimizeToTray}
     '';
 
     xdg.configFile."unity-via-distrobox/distrobox.ini".text = distroboxIni;
 
-    # xdg.desktopEntries is broken in this home-manager release, so the file is
-    # handwritten. It mirrors the container's official entry; the launcher runs
-    # the launch itself via systemd-run, so %U reaches it as an argument.
-    xdg.dataFile."applications/unityhub.desktop".text = ''
-      [Desktop Entry]
-      Type=Application
-      Name=Unity Hub
-      Comment=The Official Unity Hub
-      GenericName=Unity Hub
-      Exec=${config.home.profileDirectory}/bin/unityhub %U
-      Icon=unityhub
-      StartupNotify=true
-      Categories=Development;
-      MimeType=x-scheme-handler/unityhub;application/x-unityhub;
-      Terminal=false
-    '';
+    xdg.desktopEntries.unityhub = {
+      name = "Unity Hub";
+      comment = "The Official Unity Hub";
+      genericName = "Unity Hub";
+      exec = "${config.home.profileDirectory}/bin/unityhub %U";
+      icon = "unityhub";
+      startupNotify = true;
+      categories = [ "Development" ];
+      mimeType = [
+        "x-scheme-handler/unityhub"
+        "application/x-unityhub"
+      ];
+      terminal = false;
+    };
 
     home.packages = [ unityhubPkg ];
   };
